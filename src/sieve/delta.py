@@ -23,31 +23,45 @@ class DeltaEngine:
     def compress(self, parsed: StructuredOutput, session: SessionState) -> CompressedOutput:
         session.advance_turn()
 
-        if parsed.tool_type == "pytest":
+        kind = parsed.metadata.get("kind")
+        if kind == "raw":
+            return self._build_output(parsed, parsed.raw_content, delta_hit=False)
+        if kind == "tests":
             compressed = self._compress_tests(parsed, session)
+            if any(isinstance(item, DiagnosticItem) for item in parsed.items):
+                diagnostics = self._compress_diagnostics(parsed, session)
+                details = diagnostics.content.partition("\n")[2]
+                if diagnostics.content == parsed.raw_content:
+                    return diagnostics
+                content = compressed.content + "\n" + details
+                compressed = self._build_output(
+                    parsed,
+                    content,
+                    delta_hit=compressed.metadata["delta_hit"],
+                    dedup_hit=diagnostics.metadata["dedup_hit"],
+                )
         elif parsed.tool_type == "python_traceback":
             compressed = self._compress_runtime(parsed, session)
-        elif parsed.tool_type in DIAGNOSTIC_TOOLS:
+        elif parsed.tool_type in DIAGNOSTIC_TOOLS or kind == "diagnostics":
             compressed = self._compress_diagnostics(parsed, session)
-        elif parsed.tool_type == "pip":
+        elif parsed.tool_type == "pip" or kind == "install":
             compressed = self._compress_pip(parsed, session)
         else:
             compressed = self._compress_generic(parsed)
 
-        session.record_compression(
-            raw_chars=len(parsed.raw_content),
-            compressed_chars=len(compressed.content),
-            delta_hit=bool(compressed.metadata.get("delta_hit")),
-            dedup_hit=bool(compressed.metadata.get("dedup_hit")),
-        )
         return compressed
 
     def _compress_tests(self, parsed: StructuredOutput, session: SessionState) -> CompressedOutput:
         failures = parsed.test_results
-        delta = session.get_test_delta(failures)
+        label = parsed.tool_type.upper()
+        scope = parsed.metadata.get("scope", label)
+        first = scope not in session.suites
+        complete = parsed.metadata.get("complete", False)
+        if complete:
+            delta = session.get_test_delta(failures, scope)
 
-        if session.turn == 1 or not self.config.delta_mode:
-            lines = [f"PYTEST: {parsed.summary}"]
+        if first or not complete or not self.config.delta_mode:
+            lines = [f"{label}: {parsed.summary}"]
             lines.extend(self._render_failures(failures))
             pattern_hint = parsed.metadata.get("pattern_hint")
             if pattern_hint:
@@ -56,14 +70,14 @@ class DeltaEngine:
             return self._build_output(parsed, content, delta_hit=False)
 
         if not delta.has_changes:
-            lines = [f"PYTEST DELTA: unchanged - {parsed.summary}"]
+            lines = [f"{label} DELTA: unchanged - {parsed.summary}"]
             if delta.unchanged_failures:
                 for failure in delta.unchanged_failures:
                     lines.append(f"STILL FAIL {failure.id} - {failure.short_error}")
             content = "\n".join(lines)
             return self._build_output(parsed, content, delta_hit=True)
 
-        lines = [f"PYTEST DELTA (turn {session.turn})"]
+        lines = [f"{label} DELTA (turn {session.turn})"]
         for previous, _ in delta.resolved_failures:
             lines.append(f"PASS {previous.id} now passes")
         for _, current in delta.changed_failures:
@@ -140,13 +154,9 @@ class DeltaEngine:
             return self._build_output(parsed, header, delta_hit=False)
 
         content = "\n".join(lines)
-        return self._build_output(
-            parsed, content, delta_hit=any_seen, dedup_hit=any_seen
-        )
+        return self._build_output(parsed, content, delta_hit=any_seen, dedup_hit=any_seen)
 
-    def _compress_pip(
-        self, parsed: StructuredOutput, session: SessionState
-    ) -> CompressedOutput:
+    def _compress_pip(self, parsed: StructuredOutput, session: SessionState) -> CompressedOutput:
         # Success cases collapse to a single line; failure cases keep the
         # error block. No cross-turn dedup yet.
         del session  # unused, kept for parity / future use
@@ -174,9 +184,14 @@ class DeltaEngine:
     def _render_failures(self, failures: list[TestResult]) -> list[str]:
         lines: list[str] = []
         for failure in failures:
-            name = Path(failure.file).name
+            name = (
+                Path(failure.file.replace("\\", "/")).name
+                if failure.file.endswith(".py")
+                else failure.file
+            )
             location = f"{name}:{failure.line}" if failure.line else name
-            lines.append(f"{self._result_prefix(failure)} {failure.id} ({location})")
+            suffix = f" ({location})" if location else ""
+            lines.append(f"{self._result_prefix(failure)} {failure.id}{suffix}")
             if failure.actual is not None and failure.expected is not None:
                 lines.append(f"  expected {failure.expected}, got {failure.actual}")
             else:
@@ -207,7 +222,7 @@ class DeltaEngine:
         # Compressor contract: never produce content larger than the raw input.
         # When framing overhead exceeds savings (typically on already-terse
         # inputs), pass the raw content through unchanged.
-        if raw_chars and len(content) > raw_chars:
+        if len(content) > raw_chars:
             content = parsed.raw_content
             delta_hit = False
             dedup_hit = False
