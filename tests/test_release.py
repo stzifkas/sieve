@@ -292,7 +292,7 @@ class SessionTests(unittest.TestCase):
     def test_concurrent_processes(self):
         def run(idx):
             msg = f"app.py:{idx}:2: F401 Unused name {idx}"
-            subprocess.run(
+            child = subprocess.run(
                 [
                     sys.executable,
                     "-m",
@@ -307,6 +307,7 @@ class SessionTests(unittest.TestCase):
                 check=True,
                 timeout=60,
             )
+            self.assertEqual(child.stderr, b"")
 
         with ThreadPoolExecutor(max_workers=50) as executor:
             list(executor.map(run, range(1, 51)))

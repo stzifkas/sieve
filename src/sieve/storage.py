@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
@@ -49,7 +50,14 @@ def write_file(path: Path, text: str) -> None:
         try:
             handle.write(text)
             handle.close()
-            temp.replace(path)
+            for attempt in range(6):
+                try:
+                    temp.replace(path)
+                    break
+                except PermissionError:
+                    if sys.platform != "win32" or attempt == 5:
+                        raise
+                    time.sleep(0.01 * 2**attempt)
         finally:
             temp.unlink(missing_ok=True)
 
@@ -58,14 +66,24 @@ def write_file(path: Path, text: str) -> None:
 def locked(path: Path) -> Iterator[None]:
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     # Bounded set of stable lock files, even as expired session files disappear.
-    stripe = session_key(os.path.normcase(str(path.resolve())))[:2]
+    stripe = session_key(os.path.normcase(path.name))[:2]
     lock = path.parent / f".sieve-{stripe}.lock"
     with lock.open("a+b") as handle:
         if sys.platform == "win32":
             import msvcrt
 
-            handle.seek(0)
-            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+            deadline = time.monotonic() + 30
+            while True:
+                try:
+                    handle.seek(0)
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError as exc:
+                    if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                        raise
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError(f"Session lock timed out: {path}") from exc
+                    time.sleep(0.01 + (os.getpid() % 13) / 1000)
         else:
             import fcntl
 
@@ -138,7 +156,7 @@ def load(path: Path) -> SessionState:
         }
         state.token_stats = TokenStats(**data.get("token_stats", {}))
         return state
-    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+    except (FileNotFoundError, ValueError, TypeError, KeyError, AttributeError):
         return SessionState()
 
 
