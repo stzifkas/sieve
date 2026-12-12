@@ -1,0 +1,10 @@
+{
+  "name": "network",
+  "command": "pnpm add x",
+  "exit_code": 1,
+  "output": "Progress: resolved 15\n ERR_PNPM_FETCH_503 GET https://registry.npmjs.org/x: service unavailable",
+  "signals": [
+    "ERR_PNPM_FETCH_503",
+    "service unavailable"
+  ]
+}

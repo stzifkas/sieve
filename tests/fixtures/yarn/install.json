@@ -1,0 +1,9 @@
+{
+  "name": "install",
+  "command": "yarn install",
+  "exit_code": 0,
+  "output": "yarn install v1.22.19\n[1/4] Resolving packages...\n[4/4] Building fresh packages...\nDone in 5.2s.",
+  "signals": [
+    "yarn"
+  ]
+}

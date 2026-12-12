@@ -1,0 +1,10 @@
+{
+  "name": "missing",
+  "command": "yarn add broken",
+  "exit_code": 1,
+  "output": "yarn add v1.22.19\n[1/4] Resolving packages...\nerror https://registry.yarnpkg.com/broken: 404 Not Found",
+  "signals": [
+    "404",
+    "broken"
+  ]
+}

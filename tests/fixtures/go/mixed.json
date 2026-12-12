@@ -1,0 +1,11 @@
+{
+  "name": "mixed",
+  "command": "go test ./...",
+  "exit_code": 1,
+  "output": "# example/b\nmain.go:4:7: undefined: config\nFAIL\texample/b [build failed]\n--- FAIL: TestA (0.00s)\n    read_test.go:3: expected yes\nFAIL\texample/a 0.02s",
+  "signals": [
+    "main.go:4:7",
+    "TestA",
+    "expected yes"
+  ]
+}

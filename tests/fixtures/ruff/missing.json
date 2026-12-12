@@ -1,0 +1,9 @@
+{
+  "name": "missing",
+  "command": "ruff check",
+  "exit_code": 127,
+  "output": "sh: ruff: command not found",
+  "signals": [
+    "command not found"
+  ]
+}

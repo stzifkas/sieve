@@ -1,0 +1,9 @@
+{
+  "name": "clean",
+  "command": "vitest run",
+  "exit_code": 0,
+  "output": "PASS src/app.test.ts\nTest Files  1 passed (1)\n Tests  23 passed, 23 total\nTime: 2.71 s",
+  "signals": [
+    "23 passed"
+  ]
+}

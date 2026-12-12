@@ -1,0 +1,9 @@
+{
+  "name": "clean",
+  "command": "cargo test",
+  "exit_code": 0,
+  "output": "   Compiling demo v0.1.0\n    Finished test profile\nrunning 5 tests\ntest result: ok. 5 passed; 0 failed; 0 ignored",
+  "signals": [
+    "5 passed"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "name": "panic",
+  "command": "go test ./...",
+  "exit_code": 1,
+  "output": "--- FAIL: TestOpen (0.00s)\npanic: nil pointer [recovered]\n\ngoroutine 23 [running]:\ntesting.tRunner.func1()\n    /usr/local/go/src/testing/testing.go:12\nexample.Open()\n    /work/app.go:23 +0x4\nFAIL\texample/app\t0.32s",
+  "signals": [
+    "nil pointer",
+    "app.go",
+    "23"
+  ]
+}

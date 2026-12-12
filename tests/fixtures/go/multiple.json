@@ -1,0 +1,12 @@
+{
+  "name": "multiple",
+  "command": "go test ./...",
+  "exit_code": 1,
+  "output": "--- FAIL: TestRead (0.00s)\n    read_test.go:12: invalid file\nFAIL\nFAIL\texample/a\t0.021s\n--- FAIL: TestRead (0.00s)\n    log_test.go:19: invalid log\nFAIL\nFAIL\texample/b\t0.032s\nFAIL",
+  "signals": [
+    "example/a",
+    "example/b",
+    "invalid file",
+    "invalid log"
+  ]
+}

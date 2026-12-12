@@ -1,0 +1,12 @@
+{
+  "name": "build",
+  "command": "cargo build",
+  "exit_code": 101,
+  "output": "error[E0308]: mismatched types\n  --> src/lib.rs:18:4\n   |\n18 |    let a: u8 = false;\n   |                ^^^^^ expected u8\n   = help: change the type\nerror: could not compile demo",
+  "signals": [
+    "E0308",
+    "src/lib.rs:18:4",
+    "expected u8",
+    "change the type"
+  ]
+}

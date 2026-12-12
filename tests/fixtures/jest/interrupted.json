@@ -1,0 +1,9 @@
+{
+  "name": "interrupted",
+  "command": "jest",
+  "exit_code": 1,
+  "output": "Interrupted before collecting tests",
+  "signals": [
+    "Interrupted"
+  ]
+}

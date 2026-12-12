@@ -1,0 +1,10 @@
+{
+  "name": "build",
+  "command": "go build ./...",
+  "exit_code": 1,
+  "output": "# example/app\n./main.go:17:9: undefined: NewClient",
+  "signals": [
+    "main.go:17:9",
+    "NewClient"
+  ]
+}

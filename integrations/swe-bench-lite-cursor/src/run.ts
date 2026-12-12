@@ -93,7 +93,8 @@ function profileRoot(workspaceRoot: string, instanceId: string, profile: string)
   return path.join(workspaceRoot, slug, profile);
 }
 
-async function aggregateContext(runDir: string): Promise<{ raw_chars: number; agent_chars: number; saved_chars: number }> {
+async function aggregateContext(runDir: string) {
+  const tokens: Record<string, {raw: number; agent: number}> = Object.create(null);
   let raw_chars = 0;
   let agent_chars = 0;
   let saved_chars = 0;
@@ -105,11 +106,16 @@ async function aggregateContext(runDir: string): Promise<{ raw_chars: number; ag
       raw_chars += Number(payload.raw_chars ?? 0);
       agent_chars += Number(payload.agent_chars ?? 0);
       saved_chars += Number(payload.saved_chars ?? 0);
+      if (typeof payload.token_encoding === "string") {
+        const bucket = tokens[payload.token_encoding] ??= {raw: 0, agent: 0};
+        bucket.raw += Number(payload.raw_tokens);
+        bucket.agent += Number(payload.agent_tokens);
+      }
     }
   } catch {
-    return { raw_chars, agent_chars, saved_chars };
+    return { raw_chars, agent_chars, saved_chars, tokens };
   }
-  return { raw_chars, agent_chars, saved_chars };
+  return { raw_chars, agent_chars, saved_chars, tokens };
 }
 
 function buildPrompt(row: ManifestRow): string {

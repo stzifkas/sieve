@@ -26,6 +26,7 @@ from scripts.setup_codex_swe_bench_experiment import (
     ManifestRow,
     ProfileLayout,
     experiment_root,
+    load_run_meta,
     prepare_instance,
     profile_container_name,
     slugify_instance,
@@ -212,20 +213,7 @@ def detect_agent_failure(*, engine: str, events_jsonl: Path, exit_code: int) -> 
     return None
 
 
-def aggregate_context(run_dir: Path) -> dict[str, int]:
-    raw_chars = 0
-    agent_chars = 0
-    saved_chars = 0
-    for meta_path in sorted(run_dir.glob("*.meta.json")):
-        meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        raw_chars += int(meta.get("raw_chars", 0))
-        agent_chars += int(meta.get("agent_chars", 0))
-        saved_chars += int(meta.get("saved_chars", 0))
-    return {
-        "raw_chars": raw_chars,
-        "agent_chars": agent_chars,
-        "saved_chars": saved_chars,
-    }
+aggregate_context = load_run_meta
 
 
 def extract_patch(workspace: Path) -> str:

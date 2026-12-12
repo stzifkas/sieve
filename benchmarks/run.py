@@ -17,11 +17,9 @@ import sys
 from dataclasses import dataclass
 
 from sieve import CompressSession
+from sieve.stats import ESTIMATE, count_tokens
 
 from benchmarks.corpus import Sample, load_samples
-
-
-CHARS_PER_TOKEN = 4  # rough heuristic; matches stats.py
 
 
 @dataclass
@@ -30,6 +28,9 @@ class SampleResult:
     category: str
     raw_chars: int
     compressed_chars: int
+    raw_tokens: int
+    compressed_tokens: int
+    encoding: str
 
     @property
     def ratio(self) -> float:
@@ -37,16 +38,8 @@ class SampleResult:
             return 0.0
         return 1 - self.compressed_chars / self.raw_chars
 
-    @property
-    def raw_tokens(self) -> int:
-        return self.raw_chars // CHARS_PER_TOKEN
 
-    @property
-    def compressed_tokens(self) -> int:
-        return self.compressed_chars // CHARS_PER_TOKEN
-
-
-def run_single(sample: Sample) -> SampleResult:
+def run_single(sample: Sample, encoding: str = ESTIMATE) -> SampleResult:
     session = CompressSession()
     result = session.compress(
         command=sample.command,
@@ -59,10 +52,13 @@ def run_single(sample: Sample) -> SampleResult:
         category=sample.category,
         raw_chars=sample.raw_chars,
         compressed_chars=len(result.text),
+        raw_tokens=count_tokens(sample.stdout + sample.stderr, encoding),
+        compressed_tokens=count_tokens(result.text, encoding),
+        encoding=encoding,
     )
 
 
-def run_delta_scenario(turns: int = 5) -> dict:
+def run_delta_scenario(turns: int = 5, encoding: str = ESTIMATE) -> dict:
     """Same pytest output served `turns` times — measures cumulative savings
     when an agent re-encounters identical feedback across iterations."""
     from benchmarks.corpus import FIXTURES
@@ -76,12 +72,17 @@ def run_delta_scenario(turns: int = 5) -> dict:
         result = session.compress(command="pytest tests/", stdout=raw, exit_code=1)
         raw_total += len(raw)
         compressed_total += len(result.text)
-        per_turn.append({
-            "turn": turn,
-            "compressed_chars": len(result.text),
-        })
+        per_turn.append(
+            {
+                "turn": turn,
+                "compressed_tokens": count_tokens(result.text, encoding),
+                "compressed_chars": len(result.text),
+            }
+        )
     return {
         "turns": turns,
+        "raw_tokens_total": turns * count_tokens(raw, encoding),
+        "compressed_tokens_total": sum(t["compressed_tokens"] for t in per_turn),
         "raw_chars_total": raw_total,
         "compressed_chars_total": compressed_total,
         "ratio": 1 - compressed_total / raw_total if raw_total else 0.0,
@@ -93,12 +94,14 @@ def render_text(results: list[SampleResult], delta: dict) -> str:
     lines: list[str] = []
     lines.append("Sieve compression benchmark")
     lines.append("=" * 78)
-    lines.append(f"{'sample':<32} {'cat':<8} {'raw':>8} {'cmp':>8} {'ratio':>8}")
+    lines.append(
+        f"{'sample':<32} {'cat':<8} {'raw':>8} {'cmp':>8} {'ratio':>8} {'raw tok':>9} {'out tok':>9}"
+    )
     lines.append("-" * 78)
     for r in results:
         lines.append(
             f"{r.name:<32} {r.category:<8} "
-            f"{r.raw_chars:>8} {r.compressed_chars:>8} {r.ratio:>7.1%}"
+            f"{r.raw_chars:>8} {r.compressed_chars:>8} {r.ratio:>7.1%} {r.raw_tokens:>9} {r.compressed_tokens:>9}"
         )
 
     lines.append("-" * 78)
@@ -118,14 +121,15 @@ def render_text(results: list[SampleResult], delta: dict) -> str:
     lines.append(
         f"  total ({len(results)} samples): "
         f"raw={raw} cmp={cmp_} ratio={overall:.1%} "
-        f"(~{(raw - cmp_) // CHARS_PER_TOKEN} tokens saved)"
+        f"tokens ({results[0].encoding}): {sum(r.raw_tokens for r in results)} -> "
+        f"{sum(r.compressed_tokens for r in results)}"
     )
 
     lines.append("")
     lines.append(f"Delta scenario ({delta['turns']} turns of identical pytest output):")
     lines.append(
         f"  raw={delta['raw_chars_total']} cmp={delta['compressed_chars_total']} "
-        f"ratio={delta['ratio']:.1%}"
+        f"ratio={delta['ratio']:.1%} tokens: {delta['raw_tokens_total']} -> {delta['compressed_tokens_total']}"
     )
     for entry in delta["per_turn"]:
         lines.append(f"    turn {entry['turn']}: {entry['compressed_chars']} chars")
@@ -135,14 +139,21 @@ def render_text(results: list[SampleResult], delta: dict) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--json", action="store_true", help="emit JSON instead of a table")
+    parser.add_argument("--legacy", action="store_true", help="Original 22 samples")
+    parser.add_argument("--encoding", nargs="?", const="cl100k_base", default=ESTIMATE)
     args = parser.parse_args(argv)
 
-    samples = load_samples()
-    results = [run_single(s) for s in samples]
-    delta = run_delta_scenario()
+    try:
+        count_tokens("", args.encoding)
+    except Exception as exc:
+        parser.error(f"Cannot load {args.encoding}: {exc}. Install agent-sieve[tokens].")
+    samples = load_samples(args.legacy)
+    results = [run_single(s, args.encoding) for s in samples]
+    delta = run_delta_scenario(encoding=args.encoding)
 
     if args.json:
         payload = {
+            "token_encoding": args.encoding,
             "samples": [
                 {
                     "name": r.name,
@@ -150,6 +161,8 @@ def main(argv: list[str] | None = None) -> int:
                     "raw_chars": r.raw_chars,
                     "compressed_chars": r.compressed_chars,
                     "ratio": r.ratio,
+                    "raw_tokens": r.raw_tokens,
+                    "compressed_tokens": r.compressed_tokens,
                 }
                 for r in results
             ],

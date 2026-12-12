@@ -1,0 +1,9 @@
+{
+  "name": "install",
+  "command": "pnpm install",
+  "exit_code": 0,
+  "output": "Progress: resolved 15, reused 8, downloaded 7\nPackages: +15\nDone in 3.2s",
+  "signals": [
+    "15"
+  ]
+}

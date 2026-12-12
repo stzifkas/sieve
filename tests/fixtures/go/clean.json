@@ -1,0 +1,9 @@
+{
+  "name": "clean",
+  "command": "go test ./...",
+  "exit_code": 0,
+  "output": "ok  example/a  0.294s\nok  example/b  0.016s\nok  example/c  (cached)",
+  "signals": [
+    "3 packages"
+  ]
+}
