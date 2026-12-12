@@ -21,8 +21,9 @@ This release combines the first two milestones of [issue #18](https://github.com
 | #7, #8 | Token measurements and session statistics |
 | #9-#13 | Ruff, Jest, Vitest, Go, Rust and JS package installers |
 | #14 | Cross-platform tests and mypy |
+| #15 | Tag-based GitHub releases and PyPI trusted publishing |
 
-## v0.3 - Evidence and release automation
+## v0.3 - Evidence
 
 The fixture-corpus numbers are methodologically clean but small; the
 SWE-bench pilot is directional (N=4). Before claiming "saves X% at no
@@ -32,7 +33,6 @@ resolve-rate cost" in anything louder than a README caveat:
 - Expand fixture coverage for the thin categories (mypy N=2, eslint N=1).
 - Publish reproducible results with manifests and harness versions pinned.
 
-- Automate PyPI publishing with trusted publishing on release tags (#15).
 
 ## v0.4 - Zoomable tool output
 
