@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import hashlib
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from copy import deepcopy
+from dataclasses import dataclass
 from functools import wraps
-from typing import Any
+from typing import Any, overload
 
 from sieve.config import CompressConfig, OutputFormat
 from sieve.core import CompressedOutput, RawExecution, StructuredOutput, status_from_exit_code
@@ -12,7 +14,7 @@ from sieve.delta import DeltaEngine
 from sieve.formatter import Formatter
 from sieve.router import ParserRouter
 from sieve.session import SessionState
-from sieve.stats import TokenStats
+from sieve.stats import TokenStats, command_name
 
 
 @dataclass(slots=True)
@@ -63,8 +65,11 @@ class CompressSession:
         *,
         output_format: OutputFormat | None = None,
     ) -> CompressionResult:
+        initial_turn = self.state.turn
         try:
             parsed = self.router.parse(execution)
+            identity = f"{parsed.tool_type}\0{execution.command}"
+            parsed.metadata["scope"] = hashlib.sha256(identity.encode()).hexdigest()
             compressed = self.delta.compress(parsed, self.state)
             fmt = output_format or self.config.format
             text = self.formatter.format(compressed, fmt)
@@ -89,21 +94,44 @@ class CompressSession:
                 compressed_chars=len(raw_text),
             )
             text = raw_text
-            # Keep session state consistent with the happy path, where
-            # delta.compress advances the turn and records the row's stats.
-            self.state.advance_turn()
-            self.state.record_compression(
-                raw_chars=len(raw_text),
-                compressed_chars=len(raw_text),
-            )
+            self.state.turn = initial_turn + 1
 
+        if self.state.track_stats:
+            self.state.token_stats.record(
+                execution.combined_output,
+                text,
+                command_name(parsed.tool_type, execution.command),
+                self.config.token_encoding,
+                bool(compressed.metadata.get("delta_hit")),
+                bool(compressed.metadata.get("dedup_hit")),
+            )
         return CompressionResult(
             text=text,
             execution=execution,
             parsed=parsed,
             compressed=compressed,
-            stats=replace(self.state.token_stats),
+            stats=deepcopy(self.state.token_stats),
         )
+
+
+@overload
+def wrap_tool(
+    func: Callable[..., Any],
+    *,
+    session: CompressSession | None = None,
+    config: CompressConfig | None = None,
+    output_format: OutputFormat | None = None,
+) -> Callable[..., str]: ...
+
+
+@overload
+def wrap_tool(
+    func: None = None,
+    *,
+    session: CompressSession | None = None,
+    config: CompressConfig | None = None,
+    output_format: OutputFormat | None = None,
+) -> Callable[[Callable[..., Any]], Callable[..., str]]: ...
 
 
 def wrap_tool(
@@ -112,7 +140,7 @@ def wrap_tool(
     session: CompressSession | None = None,
     config: CompressConfig | None = None,
     output_format: OutputFormat | None = None,
-) -> Callable[..., str]:
+) -> Callable[..., str] | Callable[[Callable[..., Any]], Callable[..., str]]:
     def decorator(inner: Callable[..., Any]) -> Callable[..., str]:
         active_session = session or CompressSession(config=config)
 

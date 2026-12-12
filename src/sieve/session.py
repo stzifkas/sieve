@@ -28,6 +28,7 @@ class SessionState:
     def __init__(self, *, track_stats: bool = True):
         self.turn: int = 0
         self.test_results: dict[str, TestResult] = {}
+        self.suites: dict[str, dict[str, TestResult]] = {}
         self.seen_errors: list[ErrorSignature] = []
         self.read_files: dict[str, FileSnapshot] = {}
         self.build_status: object | None = None
@@ -37,7 +38,9 @@ class SessionState:
     def advance_turn(self) -> None:
         self.turn += 1
 
-    def get_test_delta(self, current_failures: list[TestResult]) -> TestDelta:
+    def get_test_delta(self, current_failures: list[TestResult], scope: str = "") -> TestDelta:
+        if scope:
+            self.test_results = self.suites.setdefault(scope, {})
         delta = TestDelta()
         current_map = {test.id: test for test in current_failures}
         previous_failures = {
@@ -57,10 +60,7 @@ class SessionState:
                     duration_ms=previous.duration_ms,
                 )
                 delta.resolved_failures.append((previous, passed))
-            elif (
-                previous.status != current.status
-                or previous.short_error != current.short_error
-            ):
+            elif previous.status != current.status or previous.short_error != current.short_error:
                 delta.changed_failures.append((previous, current))
             else:
                 delta.unchanged_failures.append(current)

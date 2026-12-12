@@ -6,27 +6,31 @@ Exposed as the ``sieve-run`` console script and as ``sieve run -- ...``.
 from __future__ import annotations
 
 import argparse
-import dataclasses
 import json
 import os
+import shlex
 import subprocess
 import sys
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sieve import CompressSession
-from sieve.core import ErrorSignature, RawExecution, TestResult
-from sieve.session import FileSnapshot, SessionState
-from sieve.stats import TokenStats
+from sieve import CompressSession, storage
+from sieve.core import RawExecution
+from sieve.stats import ESTIMATE, command_name, count_tokens
+from sieve.storage import load as _load_session_state
+from sieve.storage import save as _save_session_state
 
 USAGE = (
     "usage: sieve-run [--no-sieve] [--save-raw] [--save-raw-dir DIR] "
-    "[--session-file PATH] -- <command> [args...]"
+    "[--session-file PATH] [--session-id ID] [--encoding NAME] -- <command> [args...]"
 )
 
 
 def _parse_argv(argv: list[str]) -> tuple[argparse.Namespace, list[str]]:
+    if argv in (["--help"], ["-h"]):
+        print(USAGE)
+        raise SystemExit(0)
     if "--" not in argv:
         print(USAGE, file=sys.stderr)
         raise SystemExit(2)
@@ -39,8 +43,15 @@ def _parse_argv(argv: list[str]) -> tuple[argparse.Namespace, list[str]]:
     p = argparse.ArgumentParser(prog="sieve-run", add_help=False)
     p.add_argument("--no-sieve", action="store_true")
     p.add_argument("--save-raw", action="store_true")
-    p.add_argument("--save-raw-dir", default=".sieve/runs")
-    p.add_argument("--session-file", default=".sieve/session.json")
+    p.add_argument("--save-raw-dir", default="")
+    p.add_argument("--session-file", default="")
+    p.add_argument("--session-id", default="")
+    p.add_argument(
+        "--encoding",
+        nargs="?",
+        const="cl100k_base",
+        default=os.environ.get("SIEVE_ENCODING", ESTIMATE),
+    )
     opts, rest = p.parse_known_args(pre)
     if rest:
         print(f"sieve-run: unknown arguments before --: {rest}", file=sys.stderr)
@@ -57,125 +68,6 @@ def _parse_argv(argv: list[str]) -> tuple[argparse.Namespace, list[str]]:
     env_no_sieve = os.environ.get("SIEVE_NO_SIEVE", "").lower() in ("1", "true", "yes")
     opts.no_sieve = bool(opts.no_sieve or env_no_sieve)
     return opts, post
-
-
-def _maybe_save_raw(
-    *,
-    save_raw: bool,
-    save_raw_dir: str,
-    command_display: str,
-    cmd_argv: list[str],
-    proc: subprocess.CompletedProcess[str],
-    raw_text: str,
-    agent_text: str,
-    parser: str,
-    mode: str,
-    delta_hit: bool,
-    dedup_hit: bool,
-) -> None:
-    if not save_raw:
-        return
-    base_dir = Path(save_raw_dir)
-    if not base_dir.is_absolute():
-        base_dir = Path.cwd() / base_dir
-    base_dir.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    uid = uuid.uuid4().hex[:8]
-    stem = base_dir / f"{stamp}_{uid}"
-    stem.with_suffix(".stdout.txt").write_text(proc.stdout)
-    stem.with_suffix(".stderr.txt").write_text(proc.stderr)
-    stem.with_suffix(".agent.txt").write_text(agent_text)
-    meta = {
-        "command": command_display,
-        "argv": cmd_argv,
-        "exit_code": proc.returncode,
-        "cwd": str(Path.cwd()),
-        "mode": mode,
-        "parser": parser,
-        "raw_chars": len(raw_text),
-        "agent_chars": len(agent_text),
-        "saved_chars": max(len(raw_text) - len(agent_text), 0),
-        "delta_hit": delta_hit,
-        "dedup_hit": dedup_hit,
-    }
-    stem.with_suffix(".meta.json").write_text(json.dumps(meta, indent=2) + "\n")
-
-
-def _resolve_path(path_str: str) -> Path:
-    path = Path(path_str)
-    if not path.is_absolute():
-        path = Path.cwd() / path
-    return path
-
-
-def _load_session_state(path: Path) -> SessionState:
-    try:
-        data = json.loads(path.read_text())
-    except FileNotFoundError:
-        return SessionState()
-    except (OSError, json.JSONDecodeError):
-        return SessionState()
-
-    state = SessionState(track_stats=bool(data.get("track_stats", True)))
-    state.turn = int(data.get("turn", 0))
-    state.test_results = {
-        item["id"]: TestResult(**item)
-        for item in data.get("test_results", [])
-        if isinstance(item, dict) and "id" in item
-    }
-    state.seen_errors = [
-        ErrorSignature(**item)
-        for item in data.get("seen_errors", [])
-        if isinstance(item, dict)
-    ]
-    state.read_files = {
-        file_path: FileSnapshot(**snapshot)
-        for file_path, snapshot in data.get("read_files", {}).items()
-        if isinstance(snapshot, dict)
-    }
-    token_stats = data.get("token_stats")
-    if isinstance(token_stats, dict):
-        state.token_stats = TokenStats(**token_stats)
-    return state
-
-
-def _save_session_state(path: Path, state: SessionState) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    payload = {
-        "turn": state.turn,
-        "track_stats": state.track_stats,
-        "test_results": [result.to_dict() for result in state.test_results.values()],
-        "seen_errors": [dataclasses.asdict(item) for item in state.seen_errors],
-        "read_files": {
-            file_path: dataclasses.asdict(snapshot)
-            for file_path, snapshot in state.read_files.items()
-        },
-        "token_stats": dataclasses.asdict(state.token_stats),
-    }
-    tmp_path = path.with_suffix(path.suffix + ".tmp")
-    tmp_path.write_text(json.dumps(payload, indent=2) + "\n")
-    tmp_path.replace(path)
-
-
-def _combined_output(proc: subprocess.CompletedProcess[str]) -> str:
-    execution = RawExecution(
-        command="",
-        stdout=proc.stdout,
-        stderr=proc.stderr,
-        exit_code=proc.returncode,
-    )
-    return execution.combined_output
-
-
-def _compress_passthrough(
-    *,
-    command_display: str,
-    raw_text: str,
-    exit_code: int,
-) -> tuple[str, str, bool, bool]:
-    del command_display
-    del exit_code
-    return raw_text, "passthrough", False, False
 
 
 def _should_passthrough_pytest_error(
@@ -199,60 +91,109 @@ def _should_passthrough_pytest_error(
     return any(hint in raw_text for hint in error_hints)
 
 
-def main(argv: list[str] | None = None) -> int:
-    if argv is None:
-        argv = sys.argv[1:]
-    opts, cmd_argv = _parse_argv(argv)
-    command_display = " ".join(cmd_argv)
-    proc = subprocess.run(cmd_argv, capture_output=True, text=True)
-    raw_text = _combined_output(proc)
-
-    if opts.no_sieve:
-        agent_text, parser, delta_hit, dedup_hit = _compress_passthrough(
-            command_display=command_display,
-            raw_text=raw_text,
-            exit_code=proc.returncode,
-        )
-    elif _should_passthrough_pytest_error(
-        command_display=command_display,
-        raw_text=raw_text,
-        exit_code=proc.returncode,
+def _capture(
+    directory: Path,
+    run_id: str,
+    proc: subprocess.CompletedProcess[str],
+    args: list[str],
+    agent: str,
+    raw: str,
+    parser: str,
+    opts: argparse.Namespace,
+    delta: bool,
+    dedup: bool,
+) -> None:
+    meta = {
+        "command": " ".join(args),
+        "argv": args,
+        "exit_code": proc.returncode,
+        "cwd": str(Path.cwd()),
+        "mode": "baseline" if opts.no_sieve else "sieve",
+        "parser": parser,
+        "raw_chars": len(raw),
+        "agent_chars": len(agent),
+        "saved_chars": max(len(raw) - len(agent), 0),
+        "delta_hit": delta,
+        "dedup_hit": dedup,
+        "token_encoding": opts.encoding,
+        "raw_tokens": count_tokens(raw, opts.encoding),
+        "agent_tokens": count_tokens(agent, opts.encoding),
+    }
+    for suffix, data in (
+        ("stdout.txt", proc.stdout),
+        ("stderr.txt", proc.stderr),
+        ("agent.txt", agent),
+        ("meta.json", json.dumps(meta, indent=2) + "\n"),
     ):
-        agent_text, parser, delta_hit, dedup_hit = _compress_passthrough(
-            command_display=command_display,
-            raw_text=raw_text,
-            exit_code=proc.returncode,
-        )
-    else:
-        session_path = _resolve_path(opts.session_file)
-        session = CompressSession(session_state=_load_session_state(session_path))
-        result = session.compress(
-            command=command_display,
-            stdout=proc.stdout,
-            stderr=proc.stderr,
-            exit_code=proc.returncode,
-        )
-        _save_session_state(session_path, session.state)
-        agent_text = result.text
-        parser = result.parsed.tool_type
-        delta_hit = bool(result.compressed.metadata.get("delta_hit"))
-        dedup_hit = bool(result.compressed.metadata.get("dedup_hit"))
+        storage.write_file(directory / f"{run_id}.{suffix}", data)
 
-    _maybe_save_raw(
-        save_raw=opts.save_raw,
-        save_raw_dir=opts.save_raw_dir,
-        command_display=command_display,
-        cmd_argv=cmd_argv,
-        proc=proc,
-        raw_text=raw_text,
-        agent_text=agent_text,
-        parser=parser,
-        mode="baseline" if opts.no_sieve else "sieve",
-        delta_hit=delta_hit,
-        dedup_hit=dedup_hit,
-    )
-    sys.stdout.write(agent_text)
-    if agent_text and not agent_text.endswith("\n"):
+
+def _process(
+    opts: argparse.Namespace, args: list[str], proc: subprocess.CompletedProcess[str], raw: str
+) -> str:
+    path = storage.session_path(opts.session_id, opts.session_file)
+    storage.cleanup()
+    with storage.locked(path):
+        state = _load_session_state(path)
+        command = shlex.join(args)
+        agent, parser, delta, dedup = raw, "passthrough", False, False
+        if not opts.no_sieve and not _should_passthrough_pytest_error(
+            command_display=command, raw_text=raw, exit_code=proc.returncode
+        ):
+            session = CompressSession(session_state=state)
+            # Account once, after optional recovery hints.
+            track = state.track_stats
+            state.track_stats = False
+            result = session.compress(
+                command=command, stdout=proc.stdout, stderr=proc.stderr, exit_code=proc.returncode
+            )
+            state.track_stats = track
+            agent, parser = result.text, result.parsed.tool_type
+            delta = bool(result.compressed.metadata.get("delta_hit"))
+            dedup = bool(result.compressed.metadata.get("dedup_hit"))
+        if opts.save_raw:
+            directory = Path(opts.save_raw_dir) if opts.save_raw_dir else storage.cache_dir(path)
+            run_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ_") + uuid.uuid4().hex[:8]
+            selector = ""
+            if opts.session_file and not os.getenv("SIEVE_SESSION_FILE"):
+                selector = " --session-file " + shlex.quote(opts.session_file)
+            elif opts.session_id:
+                selector = " --session-id sha256:" + storage.session_key(opts.session_id)
+            hint = f"\n[raw: sieve raw {run_id}{selector}]"
+            if (
+                not opts.save_raw_dir
+                and len(agent) * 2 <= len(raw)
+                and len(agent + hint) <= len(raw)
+            ):
+                agent += hint
+            _capture(directory, run_id, proc, args, agent, raw, parser, opts, delta, dedup)
+            if not opts.save_raw_dir:
+                storage.prune(directory)
+        if state.track_stats:
+            state.token_stats.record(
+                raw, agent, command_name(parser, command), opts.encoding, delta, dedup
+            )
+        _save_session_state(path, state)
+        return agent
+
+
+def main(argv: list[str] | None = None) -> int:
+    opts, args = _parse_argv(sys.argv[1:] if argv is None else argv)
+    if opts.encoding != ESTIMATE:
+        try:
+            count_tokens("", opts.encoding)
+        except Exception as exc:
+            print(f"sieve-run: {exc}. Install agent-sieve[tokens]. Using chars/4.", file=sys.stderr)
+            opts.encoding = ESTIMATE
+    proc = subprocess.run(args, capture_output=True, text=True, errors="replace")
+    raw = RawExecution(" ".join(args), proc.stdout, proc.stderr, proc.returncode).combined_output
+    try:
+        agent = _process(opts, args, proc, raw)
+    except (OSError, ValueError, TypeError) as exc:
+        print(f"sieve-run: cannot persist session: {exc}", file=sys.stderr)
+        agent = raw
+    sys.stdout.write(agent)
+    if agent and not agent.endswith("\n"):
         sys.stdout.write("\n")
     return proc.returncode
 

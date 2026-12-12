@@ -42,7 +42,9 @@ def main(argv: list[str] | None = None) -> int:
 
     tool_input = dict(data.get("tool_input") or data.get("toolInput") or {})
     command = tool_input.get("command") or ""
-    new_command = rewrite_shell_command(command)
+    new_command = rewrite_shell_command(
+        command, str(data.get("session_id") or data.get("sessionId") or "")
+    )
 
     if new_command == command:
         json.dump(
