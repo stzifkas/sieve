@@ -6,6 +6,20 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### 0.2.0 release candidate
+
+- Isolate hook sessions, expire stale history and serialize concurrent updates.
+- Add `session show/reset`, opt-in `raw` recovery and `stats` with JSON reports.
+- Count estimated or exact tokens, with a new `tokens` extra.
+- Parse Ruff, Jest, Vitest, Go, Cargo, npm, yarn and pnpm human output.
+- Compare test results within the same invocation and preserve incomplete runs.
+- Relay MCP messages in both directions and retain upstream tool errors.
+- Check Python 3.11-3.13 on Linux, macOS and Windows and type-check the package.
+
+Automatic state starts fresh under `.sieve/sessions/`. Explicit session files
+remain supported. The MCP extra now requires SDK 1.26 or later in the 1.x series.
+See the [migration and privacy notes](README.md#sessions-and-recovery).
+
 ## [0.1.0] - 2026-06-05
 
 First public release of **Sieve** (`agent-sieve`) — transparent feedback

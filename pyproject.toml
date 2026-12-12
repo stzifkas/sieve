@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "agent-sieve"
-version = "0.1.0"
+version = "0.2.0"
 description = "Transparent feedback compression middleware for LLM coding agents."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -25,7 +25,8 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-mcp = ["mcp>=1.0.0"]
+mcp = ["mcp>=1.26,<2"]
+tokens = ["tiktoken>=0.7"]
 
 [project.scripts]
 sieve = "sieve.cli:main"
@@ -43,7 +44,7 @@ Issues = "https://github.com/stzifkas/sieve/issues"
 # repeated here because `uv sync` does not install extras by default, and the
 # MCP proxy tests need it present in the default dev environment. Keep the
 # version specifier in sync with the extra above.
-dev = ["mcp>=1.0.0", "ruff>=0.6"]
+dev = ["mcp>=1.26,<2", "ruff>=0.6", "mypy"]
 swe-eval = ["swebench>=4.0", "datasets>=2.14"]
 
 [tool.uv]
@@ -73,3 +74,6 @@ include = [
     "LICENSE",
     "pyproject.toml",
 ]
+
+[tool.mypy]
+disallow_untyped_defs = true
