@@ -60,10 +60,10 @@ jobs:
         run: uv python install 3.12
 
       - name: Sync dependencies (including mypy)
-        run: uv sync --locked --python 3.12 --dev
+        run: uv sync --locked --python 3.12 --dev --extra tokens
 
       - name: Run mypy
-        run: uv run sieve-run -- mypy src
+        run: uv run --locked --extra tokens sieve-run -- mypy src
 
   build:
     runs-on: ubuntu-latest
