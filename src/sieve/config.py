@@ -22,3 +22,4 @@ class CompressConfig:
     generic_head_lines: int = 20
     generic_tail_lines: int = 20
     generic_dedup_threshold: int = 3
+    token_encoding: str = "chars/4"

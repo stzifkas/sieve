@@ -1,0 +1,9 @@
+{
+  "name": "install",
+  "command": "npm install",
+  "exit_code": 0,
+  "output": "npm warn deprecated legacy@1.2.3\nadded 312 packages in 12s\n25 packages are looking for funding",
+  "signals": [
+    "312"
+  ]
+}

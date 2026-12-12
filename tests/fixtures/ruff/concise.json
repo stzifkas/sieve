@@ -1,0 +1,11 @@
+{
+  "name": "concise",
+  "command": "ruff check --output-format concise",
+  "exit_code": 1,
+  "output": "src/a.py:12:5: F841 [*] Unused variable\nsrc/b.py:30:1: E402 Late import\nFound 2 errors.",
+  "signals": [
+    "F841",
+    "E402",
+    "src/b.py:30:1"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "name": "warnings",
+  "command": "cargo build",
+  "exit_code": 101,
+  "output": "warning: unused variable\n  --> src/main.rs:11:2\n   |\n11 |  let y = 7;\n   |      ^ unused variable\nerror[E0308]: mismatched types\n  --> src/lib.rs:18:4\n   |\n18 |    let a: u8 = false;\n   |                ^^^^^ expected u8\n   = help: change the type\n",
+  "signals": [
+    "warning",
+    "E0308",
+    "main.rs:11:2"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "name": "snapshot",
+  "command": "jest",
+  "exit_code": 1,
+  "output": "FAIL src/math.test.ts\n  \u25cf math > adds\n\n    Snapshot name: view\n    - <main>\n    + <pre>\n    at Object.<anonymous> (src/math.test.ts:10:7)\n    at node_modules/internal.js:3:2\n\nTest Suites: 1 failed, 4 passed, 5 total\nTests: 1 failed, 12 passed, 13 total\nTime: 2.71 s",
+  "signals": [
+    "<main>",
+    "<pre>"
+  ]
+}

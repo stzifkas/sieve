@@ -1,0 +1,9 @@
+{
+  "name": "clean",
+  "command": "ruff check .",
+  "exit_code": 0,
+  "output": "All checks passed!",
+  "signals": [
+    "passed"
+  ]
+}

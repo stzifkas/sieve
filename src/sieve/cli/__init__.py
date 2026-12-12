@@ -6,10 +6,12 @@ import argparse
 import sys
 
 from . import config as config_cmd
-from . import run as run_cmd
+from . import history
 
 
 def main(argv: list[str] | None = None) -> int:
+    from . import run as run_cmd
+
     argv = list(sys.argv[1:] if argv is None else argv)
 
     parser = argparse.ArgumentParser(
@@ -27,6 +29,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_config = sub.add_parser("config", help="Configure agent integrations.")
     config_cmd.register(p_config)
+    history.register(sub)
 
     if not argv:
         parser.print_help()

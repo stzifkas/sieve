@@ -1,0 +1,11 @@
+{
+  "name": "full",
+  "command": "ruff check .",
+  "exit_code": 1,
+  "output": "F401 [*] unused import\n --> app.py:3:1\n  |\n3 | import os\n  | ^^^^^^^^^\n  = help: Remove unused import\nFound 1 error.\n[*] 1 fixable with the --fix option.",
+  "signals": [
+    "F401",
+    "app.py:3:1",
+    "fixable"
+  ]
+}

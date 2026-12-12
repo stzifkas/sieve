@@ -71,7 +71,7 @@ class EslintParser:
             tool_type=self.tool_type,
             status=Status.SUCCESS if execution.exit_code == 0 and not items else Status.FAILURE,
             summary=summary,
-            items=items,
+            items=list(items),
             raw_line_count=len(lines),
             compressed_line_count=1 + len(items),
             raw_content=raw,

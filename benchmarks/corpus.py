@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -14,6 +15,7 @@ class Sample:
     stdout: str
     stderr: str
     exit_code: int
+    signals: tuple[str, ...] = ()
 
     @property
     def raw_chars(self) -> int:
@@ -67,7 +69,7 @@ _PIP_SAMPLES = {
 }
 
 
-def load_samples() -> list[Sample]:
+def load_samples(legacy: bool = False) -> list[Sample]:
     samples: list[Sample] = []
 
     def add(category: str, mapping: dict[str, tuple[str, int]], on_stderr: bool) -> None:
@@ -85,5 +87,20 @@ def load_samples() -> list[Sample]:
     add("gcc", _GCC_SAMPLES, on_stderr=True)
     add("pip", _PIP_SAMPLES, on_stderr=False)
 
+    if not legacy:
+        for tool in ("ruff", "jest", "vitest", "go", "cargo", "npm", "yarn", "pnpm"):
+            for path in (FIXTURES / tool).glob("*.json"):
+                row = json.loads(path.read_text(encoding="utf-8"))
+                samples.append(
+                    Sample(
+                        path.name,
+                        tool,
+                        row["command"],
+                        row["output"],
+                        "",
+                        row["exit_code"],
+                        tuple(row["signals"]),
+                    )
+                )
     samples.sort(key=lambda s: (s.category, s.name))
     return samples

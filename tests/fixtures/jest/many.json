@@ -1,0 +1,12 @@
+{
+  "name": "many",
+  "command": "jest",
+  "exit_code": 1,
+  "output": "FAIL src/math.test.ts\n  \u25cf math > adds\n\n    TypeError: invalid operand\n    at Object.<anonymous> (src/math.test.ts:10:7)\n    at node_modules/internal.js:3:2\n\n  \u25cf math > subtracts\n\n    TypeError: invalid operand\n    at Object.<anonymous> (src/math.test.ts:11:7)\n    at node_modules/internal.js:3:2\n\n  \u25cf math > divides\n\n    TypeError: invalid operand\n    at Object.<anonymous> (src/math.test.ts:12:7)\n    at node_modules/internal.js:3:2\n\nTest Suites: 1 failed, 4 passed, 5 total\nTests: 3 failed, 12 passed, 15 total\nTime: 2.71 s",
+  "signals": [
+    "adds",
+    "subtracts",
+    "divides",
+    "invalid operand"
+  ]
+}

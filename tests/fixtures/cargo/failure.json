@@ -1,0 +1,13 @@
+{
+  "name": "failure",
+  "command": "cargo test",
+  "exit_code": 101,
+  "output": "running 1 test\ntest math::add ... FAILED\n\nfailures:\n---- math::add stdout ----\nthread 'math::add' panicked at src/lib.rs:24:9:\nassertion failed\n  left: 3\n right: 4\n\nfailures:\n    math::add\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored\nerror: test failed",
+  "signals": [
+    "math::add",
+    "left: 3",
+    "right: 4",
+    "lib.rs",
+    "24"
+  ]
+}

@@ -28,10 +28,10 @@ class SweBenchProfilesTests(unittest.TestCase):
         cmd = build_runner_command(cfg)
 
         self.assertEqual(cmd[:3], ["npx", "tsx", "src/run.ts"])
-        self.assertIn("/tmp/results/swe-bench-lite.sieve.jsonl", cmd)
+        self.assertIn(str(Path("/tmp/results/swe-bench-lite.sieve.jsonl")), cmd)
         self.assertIn("--resume", cmd)
-        self.assertIn("/tmp/workspaces", cmd)
-        self.assertIn("/tmp/sieve", cmd)
+        self.assertIn(str(Path("/tmp/workspaces")), cmd)
+        self.assertIn(str(Path("/tmp/sieve")), cmd)
         self.assertIn("--keep-workspaces", cmd)
 
     def test_compare_only_mode_renders_report_from_existing_results(self) -> None:

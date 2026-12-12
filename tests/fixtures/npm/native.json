@@ -1,0 +1,10 @@
+{
+  "name": "native",
+  "command": "npm i",
+  "exit_code": 1,
+  "output": "npm warn deprecated legacy@1.2.3\ngyp ERR! build error\ngyp ERR! stack make failed",
+  "signals": [
+    "gyp ERR!",
+    "make failed"
+  ]
+}

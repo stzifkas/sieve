@@ -14,26 +14,30 @@ Full design in [`docs/agent-compress-specs.md`](docs/agent-compress-specs.md). W
 
 | | |
 |--|--|
-| Parsers | pytest, Python traceback, mypy, tsc, eslint, gcc/clang, pip, generic fallback |
+| Parsers | pytest, traceback, mypy, Ruff, tsc, ESLint, gcc/clang, Jest, Vitest, Go, Cargo, pip, npm, yarn, pnpm, generic fallback |
 | Output formats | plain, structured (JSON), XML, minimal |
 | Integrations | MCP proxy, SWE-bench Lite paired Cursor / Codex runners |
-| Dependencies | none for the library; `mcp` extra for the proxy (Python ≥ 3.11) |
+| Dependencies | Python 3.11+ with optional `mcp` and `tokens` extras |
 
 ## Measured compression
 
-Benchmark over the 22-sample fixture corpus in `tests/fixtures/` (`uv run python -m benchmarks.run`):
+The expanded corpus adds 40 parser cases to the original 22 fixtures.
+These measurements use plain output and tiktoken 0.14.0 with `cl100k_base`.
 
-| Category | Samples | Raw | Compressed | Ratio |
-|---|---:|---:|---:|---:|
-| pytest | 7 | 13,475 | 1,292 | **90.4%** |
-| pip | 2 | 9,505 | 138 | **98.5%** |
-| runtime | 6 | 3,150 | 1,068 | **66.1%** |
-| gcc | 1 | 1,318 | 721 | **45.3%** |
-| tsc | 2 | 1,264 | 708 | **44.0%** |
-| generic | 1 | 480 | 433 | 9.8% |
-| eslint | 1 | 844 | 780 | 7.6% |
-| mypy | 2 | 758 | 756 | 0.3% |
-| **total** | **22** | **30,794** | **5,896** | **80.9%** |
+| Corpus | Raw chars | Output chars | Chars saved | Raw tokens | Output tokens | Tokens saved |
+|---|---:|---:|---:|---:|---:|---:|
+| Original 22 | 30,794 | 5,896 | 80.9% | 8,906 | 1,690 | 81.0% |
+| All 62 | 37,160 | 9,443 | 74.6% | 10,972 | 2,812 | 74.4% |
+| Repeated pytest failure, 5 turns | 9,090 | 1,249 | 86.3% | 1,825 | 343 | 81.2% |
+
+The expanded set includes short diagnostics and uncertain output where
+passthrough preserves details. Use the original corpus for comparisons with
+v0.1.0. Fixture counts include the input files' trailing newlines.
+
+```bash
+uv run --extra tokens sieve-run -- python -m benchmarks.run --encoding cl100k_base
+uv run --extra tokens sieve-run -- python -m benchmarks.run --legacy --encoding cl100k_base
+```
 
 A 5-turn delta scenario where the same pytest failure repeats compresses to **86.3%** cumulative — turn 1 is 297 chars, turns 2-5 collapse to 238 chars each ("PYTEST DELTA: unchanged" + still-failing nodeids).
 
@@ -53,7 +57,7 @@ Paired baseline-vs-sieve trial with **Cursor CLI / Composer-2**, scored by the o
 | raw chars                    | 47,688   | 40,416 |
 | **compression ratio**        | 0%       | **71.3%** |
 
-**Resolve rate is unchanged** and **agent-facing context drops 75.6%** (47k → 11.6k chars). This is a small-N pilot (4 instances scored) — treat it as a directional signal, not a statistically robust result. The fixture-corpus numbers above (N=22) are the methodologically clean measurement. Reproduce with:
+Both profiles resolved 2 of 4 scored instances. Agent-facing context fell by 75.6% in this small pilot. Four cases cannot establish a general effect on resolve rate. To reproduce the pilot, run the following commands.
 
 ```bash
 bash scripts/run_cursor_swe_bench_profiles.sh --resume \
@@ -79,6 +83,7 @@ The library has no runtime dependencies:
 ```bash
 pip install agent-sieve            # library + `sieve` / `sieve-run` CLIs
 pip install 'agent-sieve[mcp]'     # add the MCP proxy
+pip install 'agent-sieve[tokens]'  # add exact token counting
 ```
 
 After install, wire the hooks into your agent harness:
@@ -95,9 +100,75 @@ Both `config` commands print a dry-run preview by default; add `--write` to appl
 ## Quick start
 
 ```bash
-uv run python -m unittest discover -s tests -v
-uv run python -m benchmarks.run                   # compression report on fixture corpus
+sieve run -- pytest tests/
+sieve run --save-raw -- cargo test
+sieve raw list
+sieve raw last
+sieve raw last --stderr
+sieve stats
+sieve stats --all-sessions --json
+sieve session show
 ```
+
+### What the hooks wrap
+
+| Family | Explicit commands | Output retained |
+|---|---|---|
+| Python | `pytest`, `mypy`, `ruff check`, `pip install` | Test failures, assertions, diagnostics and installation errors |
+| JavaScript | `jest`, `vitest run`, `vitest --run`, `tsc`, `eslint` and their `npx` forms | Suite names, source locations, assertion differences and diagnostics |
+| Go | `go test`, `go build`, `go vet` | Package names, failed tests, panic frames and compiler messages |
+| Rust | `cargo test`, `cargo build`, `cargo check` | Panic details, compiler codes, labels and help |
+| Packages | `npm install`, `npm i`, `npm ci`, `yarn` or `pnpm` with `install` or `add` | Package counts and dependency, build or network errors |
+
+The hooks skip generic scripts such as `npm test`, watch mode, machine-readable
+reporters and shell pipelines. Append `# sieve:raw` to bypass a single command.
+An exact unquoted `--raw` also bypasses wrapping and reaches the underlying tool.
+Use it only if the tool accepts that flag. Flags like `--raw-data` stay wrapped.
+`SIEVE_NO_SIEVE=1` disables compression.
+
+### Sessions and recovery
+
+The hooks use Claude Code's session ID or Cursor's conversation ID. Manual runs
+can select the same ID with `--session-id ID` or `SIEVE_SESSION_ID`. Reuse
+the selector with `raw`, `session` and `stats`. Inside a hooked session the
+hooks supply it automatically. `sieve session reset` clears the selected state
+and its managed raw history. `sieve stats --all-sessions` covers managed
+sessions in the current working directory.
+
+Sieve stores state in `.sieve/sessions/`. Without an ID, commands in the same
+directory share history for one hour of inactivity. Set `SIEVE_SESSION_TTL`
+in seconds to change that timeout. Identified sessions expire after seven
+inactive days. Cleanup runs on subsequent CLI use. Parallel runs update history
+in completion order. Deltas compare the same test command within one session.
+
+**Upgrading from v0.1.0.** Automatic sessions start fresh. The old
+`.sieve/session.json` remains untouched. `--session-file PATH` or
+`SIEVE_SESSION_FILE` selects an explicit, non-expiring file instead. Existing
+counters are read, and test baselines are established per invocation on first use.
+Keep `.sieve/` out of version control. Even with raw capture off, session data
+can include file names, failure details and assertions.
+
+**Raw capture is off by default.** Enable it with `--save-raw` or
+`SIEVE_SAVE_RAW=1`. Sieve keeps the latest 20 captures per managed cache.
+Retrieve an earlier run with `sieve raw RUN_ID`. The default view combines
+stdout and stderr as the compressor saw them. `--stdout` and `--stderr`
+return the individual text streams. Retrieval never runs the command again.
+
+Captured logs and command arguments may contain secrets. Protect the working
+directory. Explicit `--save-raw-dir DIR` or `SIEVE_SAVE_RAW_DIR` exports are
+unbounded for benchmark compatibility. Use the same directory option with
+`sieve raw` and manage export retention yourself.
+
+### Counting tokens
+
+`sieve stats` reports character savings, estimated tokens, repeated results
+and savings by tool. The default estimate uses four characters per token.
+Install the tokens extra and use `sieve run --encoding cl100k_base -- pytest`
+or set `SIEVE_ENCODING=cl100k_base` for hooks. The first use may download the
+encoding vocabulary. The CLI warns and uses estimates if loading fails.
+Reports keep each encoding separate and exclude old rows without token counts
+from token totals. The Python API accepts `CompressConfig(token_encoding="cl100k_base")`.
+Token counts cover tool text and exclude message framing and billing overhead.
 
 ### SWE-bench Lite (paired baseline-vs-sieve trials)
 
@@ -172,7 +243,12 @@ session = CompressSession(CompressConfig(
 
 ### MCP proxy (no application code changes)
 
-`sieve.integrations.mcp` is an MCP proxy that wraps any upstream MCP server. The agent talks to the proxy as if it were the upstream; the proxy forwards `tools/list` and `tools/call`, and runs every `TextContent` block in the result through a shared `CompressSession` before returning it. A single session lives for the proxy's lifetime, so cross-tool delta compression works.
+The stdio proxy relays MCP requests and notifications in both directions,
+including pagination, resources, prompts, subscriptions and cancellation.
+It preserves `isError`, `structuredContent`, annotations and non-text blocks.
+Only tool result text is compressed. A proxy process holds one in-memory
+session and announces its own server name. The optional SDK range is
+`mcp>=1.26,<2`.
 
 Install the optional dep:
 
