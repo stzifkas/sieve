@@ -1,0 +1,11 @@
+{
+  "name": "mixed",
+  "command": "cargo test",
+  "exit_code": 101,
+  "output": "warning: unused variable\n  --> src/main.rs:11:2\n   |\n11 |  let y = 7;\n   |      ^ unused variable\nrunning 1 test\ntest math::add ... FAILED\n\nfailures:\n---- math::add stdout ----\nthread 'math::add' panicked at src/lib.rs:24:9:\nassertion failed\n  left: 3\n right: 4\n\nfailures:\n    math::add\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored\nerror: test failed",
+  "signals": [
+    "math::add",
+    "unused variable",
+    "main.rs:11:2"
+  ]
+}

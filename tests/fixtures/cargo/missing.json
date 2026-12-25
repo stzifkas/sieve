@@ -1,0 +1,9 @@
+{
+  "name": "missing",
+  "command": "cargo build",
+  "exit_code": 101,
+  "output": "error: could not find Cargo.toml in this directory",
+  "signals": [
+    "Cargo.toml"
+  ]
+}

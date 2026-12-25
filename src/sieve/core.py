@@ -178,7 +178,7 @@ class DiagnosticItem:
     def signature(self) -> ErrorSignature:
         normalized = " ".join(self.message.split())
         return ErrorSignature(
-            error_type=self.code or self.tool,
+            error_type=f"{self.tool}:{self.code}:{self.line}:{self.column}",
             file=self.file,
             message_hash=hashlib.sha1(normalized.encode("utf-8")).hexdigest()[:16],
         )

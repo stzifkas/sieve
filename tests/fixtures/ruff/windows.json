@@ -1,0 +1,10 @@
+{
+  "name": "windows",
+  "command": "ruff check .",
+  "exit_code": 1,
+  "output": "C:\\src\\file.py:1:3: F401 Unused\nFound 1 error.",
+  "signals": [
+    "file.py:1:3",
+    "F401"
+  ]
+}

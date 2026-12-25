@@ -1,30 +1,4 @@
-"""Compressing MCP proxy.
-
-The proxy speaks MCP on stdio in both directions:
-
-    agent ⇄  this proxy  ⇄  upstream MCP server
-
-`tools/list` is forwarded so the agent sees the same tool definitions as the
-upstream (we return the upstream tool list unchanged; pagination cursors are
-not propagated). `tools/call` is forwarded, then every TextContent block in the
-result is run through a shared CompressSession before being returned. Other
-content types (images, embedded resources) pass through unchanged.
-
-A single CompressSession is held for the proxy's lifetime, so cross-tool delta
-compression works (e.g. running pytest twice in a row, or hitting the same
-runtime error from different tool invocations, both benefit from session
-state). Note the flip side: error-signature dedup is keyed on
-(error_type, file, message_hash) without a tool namespace, so two different
-upstream tools emitting an identically-shaped error will be deduped against
-each other. In practice the file+message hash makes this rare.
-
-Usage from a CLI:
-
-    python -m sieve.integrations.mcp -- <upstream-cmd> [args...]
-
-Configure the MCP client (Claude Desktop, etc.) to launch this command instead
-of the upstream server directly. No application code changes needed.
-"""
+"""Bidirectional MCP stdio relay. Only tool result text is compressed."""
 
 from __future__ import annotations
 
@@ -34,16 +8,17 @@ import sys
 from typing import Any
 
 try:
-    from mcp.client.session import ClientSession
+    import anyio
     from mcp.client.stdio import StdioServerParameters, stdio_client
-    from mcp.server import Server
     from mcp.server.stdio import stdio_server
     from mcp.types import (
         CallToolResult,
-        EmbeddedResource,
-        ImageContent,
+        ContentBlock,
+        JSONRPCError,
+        JSONRPCNotification,
+        JSONRPCRequest,
+        JSONRPCResponse,
         TextContent,
-        Tool,
     )
 except ImportError as exc:  # pragma: no cover - optional dep guard
     raise ImportError(
@@ -52,8 +27,6 @@ except ImportError as exc:  # pragma: no cover - optional dep guard
     ) from exc
 
 from sieve import CompressConfig, CompressSession
-
-ContentBlock = TextContent | ImageContent | EmbeddedResource
 
 
 class CompressMCPProxy:
@@ -78,31 +51,48 @@ class CompressMCPProxy:
             command=self.upstream_command[0],
             args=self.upstream_command[1:],
         )
-        async with stdio_client(params) as (up_read, up_write):
-            async with ClientSession(up_read, up_write) as upstream:
-                await upstream.initialize()
-                server = self._build_server(upstream)
-                async with stdio_server() as (read, write):
-                    await server.run(
-                        read, write, server.create_initialization_options()
-                    )
+        pending: dict[str | int, JSONRPCRequest] = {}
+        async with stdio_client(params) as (up_read, up_write), stdio_server() as (read, write):
+            async with write, anyio.create_task_group() as group:
 
-    def _build_server(self, upstream: ClientSession) -> Server:
-        server: Server = Server(self.server_name)
+                async def forward(source: Any, target: Any, upstream: bool) -> None:
+                    async for message in source:
+                        if isinstance(message, Exception):
+                            print(f"MCP transport: {message}", file=sys.stderr)
+                            continue
+                        body = message.message.root
+                        if upstream and isinstance(body, JSONRPCRequest):
+                            if body.method in {"tools/call", "initialize"}:
+                                pending[body.id] = body
+                        elif upstream and isinstance(body, JSONRPCNotification):
+                            if body.method == "notifications/cancelled":
+                                pending.pop((body.params or {}).get("requestId", ""), None)
+                        elif not upstream and isinstance(body, (JSONRPCResponse, JSONRPCError)):
+                            request = pending.pop(body.id, None)
+                            if request and isinstance(body, JSONRPCResponse):
+                                self._transform(request, body)
+                        await target.send(message)
+                    group.cancel_scope.cancel()
 
-        @server.list_tools()
-        async def _list_tools() -> list[Tool]:
-            result = await upstream.list_tools()
-            return list(result.tools)
+                group.start_soon(forward, read, up_write, True)
+                group.start_soon(forward, up_read, write, False)
 
-        @server.call_tool()
-        async def _call_tool(
-            name: str, arguments: dict[str, Any] | None
-        ) -> list[ContentBlock]:
-            result = await upstream.call_tool(name, arguments or {})
-            return self._compress_result(result, name, arguments or {})
-
-        return server
+    def _transform(self, request: JSONRPCRequest, response: JSONRPCResponse) -> None:
+        if request.method == "initialize":
+            if "serverInfo" in response.result:
+                response.result["serverInfo"]["name"] = self.server_name
+            return
+        try:
+            params = request.params or {}
+            result = CallToolResult.model_validate(response.result)
+            blocks = self._compress_result(result, params["name"], params.get("arguments") or {})
+            # Retain exact wire fields, including annotations and extensions.
+            response.result["content"] = [
+                {**original, "text": block.text} if isinstance(block, TextContent) else original
+                for original, block in zip(response.result["content"], blocks, strict=True)
+            ]
+        except Exception as exc:
+            print(f"sieve: forwarding original tool result ({type(exc).__name__})", file=sys.stderr)
 
     def _compress_result(
         self,
@@ -120,7 +110,7 @@ class CompressMCPProxy:
                     stdout=block.text,
                     exit_code=exit_code,
                 )
-                compressed.append(TextContent(type="text", text=comp.text))
+                compressed.append(block.model_copy(update={"text": comp.text}))
             else:
                 compressed.append(block)
         return compressed
@@ -142,7 +132,7 @@ def _parse_args(argv: list[str]) -> tuple[argparse.Namespace, list[str]]:
     parser = argparse.ArgumentParser(
         prog="python -m sieve.integrations.mcp",
         description=(
-            "Compressing MCP proxy. Forwards tools/list and tools/call to an "
+            "Compressing MCP proxy. Relays messages to an "
             "upstream MCP server, compressing TextContent in results."
         ),
     )

@@ -58,7 +58,7 @@ class PipParser:
             tool_type=self.tool_type,
             status=status,
             summary=summary,
-            items=items,
+            items=list(items),
             raw_line_count=len(lines),
             compressed_line_count=(
                 1 if not items else 1 + len(error_block.splitlines() if error_block else [])

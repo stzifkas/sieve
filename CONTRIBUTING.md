@@ -189,6 +189,24 @@ Suggested types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`.
 
 ## Release and Versioning Notes
 
+### Publishing a release
+
+Configure a GitHub trusted publisher once in the PyPI settings for
+`agent-sieve`. Use owner `stzifkas`, repository `sieve`, workflow
+`release.yml` and environment `pypi`. Restrict this GitHub environment to
+release tags and configure reviewers as appropriate.
+
+1. Update `project.version`, run `uv lock` and add a dated changelog heading
+   such as `## [0.2.0] - 2026-12-12` with release notes.
+2. Push the changes to main and check CI. Tag that commit with the matching
+   version, for example `git tag v0.2.0` and `git push origin v0.2.0`.
+3. Monitor the Release workflow. It validates the tag and release notes,
+   runs CI and uploads the same verified wheel and source archive to GitHub
+   and PyPI. Only the PyPI job can request an OIDC token.
+4. Verify both files on PyPI. If publisher registration fails, correct the
+   settings and rerun the failed job on the original workflow run.
+
+
 If a change affects public API, output format contracts, or integration behavior:
 
 - Call it out explicitly in the PR.

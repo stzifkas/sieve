@@ -1,0 +1,10 @@
+{
+  "name": "color",
+  "command": "ruff check .",
+  "exit_code": 1,
+  "output": "\u001b[31mF821\u001b[0m Undefined name\n --> src/a.py:4:2\n  |\n4 |  missing()\n  |  ^^^^^^^\nFound 1 error.",
+  "signals": [
+    "F821",
+    "src/a.py:4:2"
+  ]
+}

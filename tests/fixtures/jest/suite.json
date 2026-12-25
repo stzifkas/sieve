@@ -1,0 +1,11 @@
+{
+  "name": "suite",
+  "command": "jest",
+  "exit_code": 1,
+  "output": "FAIL src/math.test.ts\n  \u25cf Test suite failed to run\n\n    SyntaxError: unexpected token\n    at src/math.test.ts:19:2\n\nTest Suites: 1 failed, 1 total\nTests: 0 total",
+  "signals": [
+    "SyntaxError",
+    "math.test.ts",
+    "19"
+  ]
+}

@@ -15,7 +15,9 @@ try:
     from sieve.integrations.mcp import CompressMCPProxy
 
     HAS_MCP = True
-except ImportError:  # pragma: no cover
+except ModuleNotFoundError as exc:
+    if exc.name != "mcp":
+        raise
     HAS_MCP = False
 
 
@@ -137,12 +139,8 @@ class EndToEndProxyTests(unittest.IsolatedAsyncioTestCase):
         from mcp.client.session import ClientSession
         from mcp.client.stdio import StdioServerParameters, stdio_client
 
-        upstream_script = (
-            Path(__file__).parent / "mcp_helpers" / "upstream_server.py"
-        )
-        raw_size = (
-            FIXTURES / "pytest" / "two_failures.txt"
-        ).read_text().__len__()
+        upstream_script = Path(__file__).parent / "mcp_helpers" / "upstream_server.py"
+        raw_size = (FIXTURES / "pytest" / "two_failures.txt").read_text().__len__()
 
         params = StdioServerParameters(
             command=sys.executable,
@@ -162,9 +160,7 @@ class EndToEndProxyTests(unittest.IsolatedAsyncioTestCase):
                 tools = await client.list_tools()
                 self.assertTrue(any(t.name == "bash" for t in tools.tools))
 
-                result = await client.call_tool(
-                    "bash", {"command": "pytest tests/"}
-                )
+                result = await client.call_tool("bash", {"command": "pytest tests/"})
                 self.assertEqual(len(result.content), 1)
                 block = result.content[0]
                 self.assertEqual(block.type, "text")
@@ -173,6 +169,72 @@ class EndToEndProxyTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("PYTEST", block.text)
                 self.assertIn("test_user_update", block.text)
                 self.assertLess(len(block.text), raw_size // 3)
+
+
+@unittest.skipUnless(HAS_MCP, "mcp not installed")
+class RelayTests(unittest.TestCase):
+    def test_stdio_parity(self):
+        import json
+        import subprocess
+        import sys
+        from threading import Timer
+
+        peer = [sys.executable, str(Path(__file__).parent / "mcp_helpers/relay_server.py")]
+        requests = [
+            {"id": 0, "method": "initialize"},
+            *[
+                {"id": i + 1, "method": method, "params": {"cursor": "page1"}}
+                for i, method in enumerate(
+                    (
+                        "tools/list",
+                        "resources/list",
+                        "resources/templates/list",
+                        "resources/read",
+                        "prompts/list",
+                        "prompts/get",
+                    )
+                )
+            ],
+            {"id": 7, "method": "resources/subscribe", "params": {"uri": "file:///demo"}},
+            {"id": 88, "result": {"roots": []}},
+            {"id": "a", "method": "tools/call", "params": {"name": "slow"}},
+            {
+                "id": "b",
+                "method": "tools/call",
+                "params": {"name": "bash", "arguments": {"command": "pytest"}},
+            },
+            {"id": 10, "method": "bad"},
+            {"id": 11, "method": "wait"},
+            {"method": "notifications/cancelled", "params": {"requestId": 11}},
+        ]
+
+        def exchange(command):
+            with subprocess.Popen(
+                command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+            ) as proc:
+                timer = Timer(25, proc.kill)
+                timer.start()
+                try:
+                    for req in requests:
+                        proc.stdin.write(json.dumps({"jsonrpc": "2.0", **req}) + "\n")
+                    proc.stdin.flush()
+                    result = [json.loads(proc.stdout.readline()) for _ in range(16)]
+                    proc.stdin.close()
+                    proc.wait(timeout=15)
+                    return result
+                finally:
+                    timer.cancel()
+                    if proc.poll() is None:
+                        proc.kill()
+
+        original = exchange(peer)
+        proxied = exchange([sys.executable, "-m", "sieve.integrations.mcp", "--", *peer])
+        original[0]["result"]["serverInfo"]["name"] = "sieve-proxy"
+        fast = next(item for item in proxied if item.get("id") == "b")["result"]
+        self.assertIn("PYTEST:", fast["content"][0]["text"])
+        self.assertLess(len(fast["content"][0]["text"]), 400)
+        fast["content"][0]["text"] = (FIXTURES / "pytest/two_failures.txt").read_text()
+        self.assertEqual(original, proxied)
 
 
 if __name__ == "__main__":

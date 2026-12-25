@@ -57,6 +57,12 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
     with_patch = sum(1 for row in rows if _has_patch(row))
     raw_chars = sum(int((row.get("context") or {}).get("raw_chars", 0)) for row in rows)
     agent_chars = sum(int((row.get("context") or {}).get("agent_chars", 0)) for row in rows)
+    tokens: dict[str, dict[str, int]] = {}
+    for row in rows:
+        for encoding, values in (row.get("context") or {}).get("tokens", {}).items():
+            bucket = tokens.setdefault(encoding, {"raw": 0, "agent": 0})
+            for key in ("raw", "agent"):
+                bucket[key] += values[key]
     patch_chars = sum(len(str(row.get("model_patch", ""))) for row in rows)
     return {
         "instances": len(rows),
@@ -69,6 +75,7 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "with_patch": with_patch,
         "patch_rate": with_patch / len(rows) if rows else 0.0,
         "patch_chars": patch_chars,
+        "tokens": tokens,
         "raw_chars": raw_chars,
         "agent_chars": agent_chars,
         "ratio": 1 - agent_chars / raw_chars if raw_chars else 0.0,
@@ -159,6 +166,12 @@ def render_text(report: dict[str, Any]) -> str:
     lines.append(f"{'non-empty patches':<28} {baseline['with_patch']:>20} {sieve['with_patch']:>20}")
     lines.append(f"{'patch chars':<28} {baseline['patch_chars']:>20} {sieve['patch_chars']:>20}")
     lines.append(f"{'agent-facing chars':<28} {baseline['agent_chars']:>20} {sieve['agent_chars']:>20}")
+    for name in sorted(baseline["tokens"].keys() | sieve["tokens"].keys()):
+        for key in ("raw", "agent"):
+            label = f"{key} tokens ({name})"
+            left = baseline["tokens"].get(name, {}).get(key, "n/a")
+            right = sieve["tokens"].get(name, {}).get(key, "n/a")
+            lines.append(f"{label:<28} {left:>20} {right:>20}")
     lines.append(f"{'raw chars':<28} {baseline['raw_chars']:>20} {sieve['raw_chars']:>20}")
     lines.append(f"{'compression ratio':<28} {baseline['ratio']:>19.1%} {sieve['ratio']:>19.1%}")
     lines.append("-" * 78)

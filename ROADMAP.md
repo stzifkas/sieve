@@ -10,52 +10,20 @@ Live progress is tracked in the pinned
 with every work item attached as a sub-issue. Contributions welcome — parser
 issues in particular are designed to be self-contained.
 
-## v0.2 — Trustworthy in real sessions
+## v0.2.0 - Session trust and ecosystem coverage
 
-The library is solid; the rough edges are all at the boundary where Sieve
-meets a live agent session. These are the items that decide whether someone
-keeps Sieve installed after the first day.
+This release combines the first two milestones of [issue #18](https://github.com/stzifkas/sieve/issues/18).
 
-- **Session-scoped state.** `.sieve/session.json` currently persists across
-  unrelated agent conversations, so a fresh conversation can be greeted with
-  `PYTEST DELTA: unchanged` referring to context the model has never seen.
-  Scope state per agent session (Claude Code hooks receive a `session_id`),
-  add a TTL, and a `sieve session reset` command.
-- **Raw output on demand.** Lossy compression needs an audited escape hatch.
-  Keep the last N raw outputs and expose `sieve raw last` so an agent (or
-  human) can always recover the uncompressed text.
-- **Honest error propagation in the MCP proxy.** Preserve the upstream
-  `isError` flag instead of letting the SDK rebuild results as successes.
-- **Robust escape hatch.** Replace substring-based `RAW_HINTS` matching
-  (`pytest --raw-data` currently disables wrapping) with token-level matching
-  and document the supported opt-outs.
-- **Concurrency-safe session file.** Parallel `sieve-run` invocations
-  currently race read-modify-write on the session file.
-- **Token-aware metrics.** Report savings in tokens, not characters — that is
-  the unit users are billed in.
-- **`sieve stats`.** The per-session savings counters already exist
-  internally; surface them.
+| Issues | Deliverable |
+|---|---|
+| #1, #3, #4, #5 | Isolated sessions, precise bypasses, concurrent writes and opt-in recovery |
+| #2, #6 | MCP tool fidelity and bidirectional forwarding |
+| #7, #8 | Token measurements and session statistics |
+| #9-#13 | Ruff, Jest, Vitest, Go, Rust and JS package installers |
+| #14 | Cross-platform tests and mypy |
+| #15 | Tag-based GitHub releases and PyPI trusted publishing |
 
-## v0.3 — Cover what real projects run
-
-Each missing parser is a chunk of agent context Sieve silently passes
-through. Parsers are the easiest high-value contribution: one file, fixtures,
-tests, no cross-cutting changes (see
-[CONTRIBUTING.md](CONTRIBUTING.md#adding-or-updating-parsers)).
-
-- **ruff** — already in the hook's noisy-command list, but routes to the
-  generic fallback today.
-- **jest / vitest** — the pytest of the JS world.
-- **go test / go build**
-- **cargo test / cargo build**
-- **npm / yarn / pnpm install** — same shape of win as the pip parser (98.5%
-  on the fixture corpus).
-- **MCP proxy completeness** — forward resources, prompts, and notifications;
-  propagate pagination cursors.
-- **Platform coverage** — macOS and Windows CI runners; a mypy gate (the
-  package ships `py.typed` but is never type-checked in CI).
-
-## v0.4 — Evidence
+## v0.3 - Evidence
 
 The fixture-corpus numbers are methodologically clean but small; the
 SWE-bench pilot is directional (N=4). Before claiming "saves X% at no
@@ -64,6 +32,12 @@ resolve-rate cost" in anything louder than a README caveat:
 - Scale the paired SWE-bench Lite run to a meaningful N.
 - Expand fixture coverage for the thin categories (mypy N=2, eslint N=1).
 - Publish reproducible results with manifests and harness versions pinned.
+
+
+## v0.4 - Zoomable tool output
+
+Use the opt-in raw cache to map stable item IDs to captured output blocks.
+Expose `sieve expand <id>` for individual failures and diagnostics (#19).
 
 ## v0.5+ — Horizons
 
@@ -76,10 +50,6 @@ here deepens those primitives, widens distribution, or builds retention.
 
 **New DX primitives**
 
-- **Zoomable tool output.** Every compressed item gets a stable inline ID;
-  `sieve expand <id>` (CLI or MCP tool) returns the full raw block for just
-  that item. Tool output becomes a progressive-disclosure tree, and the
-  biggest objection to lossy compression becomes the signature feature.
 - **File-read dedup.** Re-read files are among the largest observation-token
   sinks, and the primitive (`SessionState.read_files`) already exists unused
   in the codebase: answer repeat reads with "unchanged since turn N" or a
@@ -115,7 +85,6 @@ here deepens those primitives, widens distribution, or builds retention.
 
 ## Ongoing
 
-- Release automation (PyPI trusted publishing on tag).
 - A demo recording and an `examples/` directory.
 - Savings telemetry worth showing a manager (weekly rollups, OTel export) as
   `sieve stats` matures.

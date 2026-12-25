@@ -17,6 +17,11 @@ import argparse
 import json
 from dataclasses import dataclass
 from pathlib import Path
+import sys
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"src"))
+from sieve.core import RawExecution
+from sieve.stats import count_tokens
 
 
 @dataclass(frozen=True)
@@ -46,7 +51,7 @@ def load_bundle(meta_path: Path) -> RunBundle:
     stdout = stdout_path.read_text(encoding="utf-8")
     stderr = stderr_path.read_text(encoding="utf-8")
     agent = agent_path.read_text(encoding="utf-8")
-    raw = stdout.rstrip() + ("\n" if stdout and stderr else "") + stderr.lstrip()
+    raw = RawExecution("",stdout,stderr).combined_output
     return RunBundle(
         meta_path=meta_path,
         mode=str(data.get("mode", "?")),
@@ -59,10 +64,7 @@ def load_bundle(meta_path: Path) -> RunBundle:
 
 
 def count_tokens_tiktoken(text: str, encoding_name: str) -> int:
-    import tiktoken
-
-    enc = tiktoken.get_encoding(encoding_name)
-    return len(enc.encode(text))
+    return count_tokens(text, encoding_name)
 
 
 def render_report(

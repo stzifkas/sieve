@@ -1,0 +1,11 @@
+{
+  "name": "peer",
+  "command": "npm ci",
+  "exit_code": 1,
+  "output": "npm warn deprecated legacy@1.2.3\nnpm error code ERESOLVE\nnpm error Found: react@18\nnpm error peer react@17",
+  "signals": [
+    "ERESOLVE",
+    "react@18",
+    "react@17"
+  ]
+}

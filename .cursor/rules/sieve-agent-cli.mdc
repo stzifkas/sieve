@@ -21,7 +21,7 @@ sieve config cursor --write
 sieve config claude --status
 ```
 
-Opt out of rewriting by including `--raw`, `verbatim`, or `full log` in the command string.
+Append `# sieve:raw` to opt out for one command.
 
 **Manual fallback** (hooks off or unsupported client):
 
@@ -29,7 +29,7 @@ Opt out of rewriting by including `--raw`, `verbatim`, or `full log` in the comm
 sieve-run -- pytest tests/ -q
 ```
 
-Optional raw transcripts: `SIEVE_SAVE_RAW=1` or `--save-raw` / `--save-raw-dir` on `sieve-run`
-→ `.sieve/runs/` (gitignored).
+Enable raw capture with `SIEVE_SAVE_RAW=1` or `--save-raw`.
+Use `sieve raw list` and `sieve raw last` to review the saved runs.
 
 For MCP-based shells, prefer the **Sieve MCP proxy** on the server instead of shell hooks.

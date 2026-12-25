@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 
 from sieve.config import CompressConfig
 from sieve.core import RawExecution, Status, StructuredOutput, TestResult
+from sieve.parsers.common import ANSI
 
 DETAIL_HEADER_RE = re.compile(r"^_+\s+(.+?)\s+_+$")
 FILE_LINE_RE = re.compile(r"^(.+):(\d+)(?::(?:\s+(.*))?)?$")
@@ -19,6 +20,15 @@ COUNT_RE = re.compile(
 COLLECTED_RE = re.compile(r"collected\s+(\d+)\s+items?(?:\s*/\s*(\d+)\s+errors?)?", re.IGNORECASE)
 
 
+class FailureDetails(TypedDict):
+    file: str | None
+    line: int | None
+    assertion: str | None
+    actual: str | None
+    expected: str | None
+    message: str | None
+
+
 class PytestParser:
     tool_type = "pytest"
 
@@ -28,7 +38,7 @@ class PytestParser:
     def supports(self, execution: RawExecution) -> bool:
         command = execution.command.lower()
         output = execution.combined_output
-        if "pytest" in command:
+        if re.search(r"(?:^|[\s/\\])pytest(?:\.exe)?(?:\s|$)", command):
             return True
         return (
             "test session starts" in output
@@ -40,7 +50,7 @@ class PytestParser:
 
     def parse(self, execution: RawExecution) -> StructuredOutput:
         raw = execution.combined_output
-        lines = raw.splitlines()
+        lines = ANSI.sub("", raw).splitlines()
         counts = self._parse_counts(lines)
         summary_entries = self._parse_short_summary(lines)
         detail_blocks = self._parse_detail_blocks(lines)
@@ -80,7 +90,20 @@ class PytestParser:
             )
 
         summary = self._build_summary(counts, failures)
-        metadata: dict[str, object] = {"counts": counts}
+        metadata: dict[str, object] = {
+            "counts": counts,
+            "kind": "tests",
+            "complete": execution.exit_code in (0, 1)
+            and bool(counts.keys() & {"failed", "passed", "error"})
+            and len(failures) == counts.get("failed", 0) + counts.get("error", 0)
+            and "stopping after" not in raw
+            and "Interrupted:" not in raw
+            and not counts.get("skipped")
+            and "deselected" not in raw
+            and (execution.exit_code == 0 or bool(failures)),
+        }
+        if execution.exit_code and not failures:
+            metadata["kind"] = "raw"
         pattern_hint = self._pattern_hint(failures)
         if pattern_hint and self.config.include_pattern_hints:
             metadata["pattern_hint"] = pattern_hint
@@ -93,7 +116,7 @@ class PytestParser:
             tool_type=self.tool_type,
             status=self._infer_status(execution.exit_code, failures),
             summary=summary,
-            items=failures,
+            items=list(failures),
             raw_line_count=len(lines),
             compressed_line_count=compressed_lines,
             raw_content=raw,
@@ -211,7 +234,7 @@ class PytestParser:
         self,
         nodeid: str,
         blocks: list[tuple[str, list[str]]],
-    ) -> dict[str, object] | None:
+    ) -> FailureDetails | None:
         parts = nodeid.split("::")
         candidates = [
             nodeid,
@@ -220,9 +243,7 @@ class PytestParser:
             self._infer_file_path(nodeid),
         ]
         normalized_candidates = {
-            candidate.replace(" ", "").lower()
-            for candidate in candidates
-            if candidate
+            candidate.replace(" ", "").lower() for candidate in candidates if candidate
         }
 
         for name, block_lines in blocks:
@@ -241,7 +262,7 @@ class PytestParser:
         self,
         lines: list[str],
         default_file: str | None,
-    ) -> dict[str, object]:
+    ) -> FailureDetails:
         file_path: str | None = default_file
         line_no: int | None = None
         assertion: str | None = None

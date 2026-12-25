@@ -1,0 +1,12 @@
+{
+  "name": "many",
+  "command": "vitest run",
+  "exit_code": 1,
+  "output": " RUN v2.1 /project\n FAIL src/math.test.ts > math > adds\n\n    TypeError: invalid operand\n    at Object.<anonymous> (src/math.test.ts:10:7)\n    at node_modules/internal.js:3:2\n\n FAIL src/math.test.ts > math > subtracts\n\n    TypeError: invalid operand\n    at Object.<anonymous> (src/math.test.ts:11:7)\n    at node_modules/internal.js:3:2\n\n FAIL src/math.test.ts > math > divides\n\n    TypeError: invalid operand\n    at Object.<anonymous> (src/math.test.ts:12:7)\n    at node_modules/internal.js:3:2\n\n Test Files 1 failed | 4 passed (5)\n Tests  3 failed, 12 passed, 15 total\nTime: 2.71 s",
+  "signals": [
+    "adds",
+    "subtracts",
+    "divides",
+    "invalid operand"
+  ]
+}

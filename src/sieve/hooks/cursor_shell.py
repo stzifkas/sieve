@@ -17,7 +17,9 @@ def main(argv: list[str] | None = None) -> int:
 
     tool_input = dict(data.get("tool_input") or {})
     command = tool_input.get("command") or ""
-    new_command = rewrite_shell_command(command)
+    new_command = rewrite_shell_command(
+        command, str(data.get("conversation_id") or data.get("session_id") or "")
+    )
 
     if new_command == command:
         json.dump({"permission": "allow"}, sys.stdout)

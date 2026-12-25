@@ -1,0 +1,13 @@
+{
+  "name": "failure",
+  "command": "go test ./...",
+  "exit_code": 1,
+  "output": "ok  example/a  0.201s\n--- FAIL: TestRead (0.00s)\n    read_test.go:12: want 7 got 4\nFAIL\nFAIL\texample/b\t0.021s\nFAIL",
+  "signals": [
+    "example/b",
+    "TestRead",
+    "read_test.go",
+    "12",
+    "want 7 got 4"
+  ]
+}

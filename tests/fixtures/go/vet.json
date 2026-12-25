@@ -1,0 +1,10 @@
+{
+  "name": "vet",
+  "command": "go vet ./...",
+  "exit_code": 1,
+  "output": "# example/app\n./utils.go:12:2: unreachable code",
+  "signals": [
+    "utils.go:12:2",
+    "unreachable code"
+  ]
+}

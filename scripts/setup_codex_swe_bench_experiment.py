@@ -375,7 +375,8 @@ When done, report:
     return layout.prompt_file
 
 
-def load_run_meta(run_dir: Path) -> dict[str, int]:
+def load_run_meta(run_dir: Path) -> dict[str, Any]:
+    tokens: dict[str, dict[str, int]] = {}
     raw_chars = 0
     agent_chars = 0
     saved_chars = 0
@@ -384,10 +385,15 @@ def load_run_meta(run_dir: Path) -> dict[str, int]:
         raw_chars += int(meta.get("raw_chars", 0))
         agent_chars += int(meta.get("agent_chars", 0))
         saved_chars += int(meta.get("saved_chars", 0))
+        if "token_encoding" in meta:
+            counts = tokens.setdefault(meta["token_encoding"], {"raw": 0, "agent": 0})
+            counts["raw"] += meta["raw_tokens"]
+            counts["agent"] += meta["agent_tokens"]
     return {
         "raw_chars": raw_chars,
         "agent_chars": agent_chars,
         "saved_chars": saved_chars,
+        **({"tokens": tokens} if tokens else {}),
     }
 
 

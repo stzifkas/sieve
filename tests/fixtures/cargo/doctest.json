@@ -1,0 +1,11 @@
+{
+  "name": "doctest",
+  "command": "cargo test --doc",
+  "exit_code": 101,
+  "output": "   Doc-tests demo\n---- src/lib.rs - add (line 4) stdout ----\nCouldn't compile the test.\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored",
+  "signals": [
+    "src/lib.rs",
+    "line 4",
+    "compile"
+  ]
+}
